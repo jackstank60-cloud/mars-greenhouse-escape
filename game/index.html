@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last Shift in the Mars Greenhouse</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --ink: #eaf6f2; --dim: #9fc4ba; --panel: #0d2b2e; --panel2: #123a3d;
+    --accent: #ffb454; --green: #5ee08a; --red: #ff7a5c; --violet: #c792ff;
+  }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    background: radial-gradient(1200px 700px at 50% -10%, #274b4a 0%, #0a1e22 55%, #051114 100%);
+    color: var(--ink); display: flex; align-items: center; justify-content: center;
+    min-height: 100vh; overflow: hidden; user-select: none;
+  }
+  #stage {
+    width: min(1280px, 100vw); aspect-ratio: 1280 / 800; max-height: 100vh;
+    display: flex; flex-direction: column; position: relative;
+    background: #0a2226; box-shadow: 0 30px 80px rgba(0,0,0,.65);
+    border: 1px solid #2b5a58;
+  }
+  /* ---------- top bar ---------- */
+  #topbar {
+    height: 58px; flex: 0 0 58px; display: flex; align-items: center; gap: 14px;
+    padding: 0 16px; background: linear-gradient(180deg, #14393c, #0d2b2e);
+    border-bottom: 2px solid #2b5a58; z-index: 5;
+  }
+  #topbar .leaf { font-size: 26px; }
+  #title { line-height: 1.05; }
+  #title b { font-size: 19px; letter-spacing: .4px; display: block; }
+  #title span { font-size: 11.5px; color: var(--dim); letter-spacing: 1.6px; text-transform: uppercase; }
+  #objective {
+    flex: 1; text-align: center; font-size: 15px; color: #ffe2b0;
+    background: rgba(255,180,84,.10); border: 1px solid rgba(255,180,84,.35);
+    border-radius: 999px; padding: 7px 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tbtn {
+    background: var(--panel2); color: var(--ink); border: 1px solid #35706a;
+    border-radius: 9px; padding: 8px 13px; font-size: 14px; cursor: pointer; font-weight: 600;
+  }
+  .tbtn:hover { background: #1a4a4d; border-color: var(--accent); }
+  #timer { font-variant-numeric: tabular-nums; font-size: 17px; font-weight: 700; color: var(--green); min-width: 62px; text-align: center; }
+  /* ---------- scene ---------- */
+  #sceneWrap { position: relative; flex: 1; overflow: hidden; background: #123; }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hot {
+    position: absolute; background: transparent; border: 2px solid transparent;
+    border-radius: 12px; cursor: pointer; padding: 0; z-index: 3;
+  }
+  .hot:hover, .hot:focus-visible { border-color: rgba(255,210,130,.95); background: rgba(255,210,130,.10); outline: none; }
+  .hot .tag {
+    position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%);
+    background: rgba(5,20,22,.92); color: #ffe2b0; font-size: 13px; font-weight: 700;
+    padding: 3px 9px; border-radius: 999px; white-space: nowrap; opacity: 0; pointer-events: none;
+    transition: opacity .15s; border: 1px solid rgba(255,210,130,.5);
+  }
+  .hot:hover .tag, .hot:focus-visible .tag { opacity: 1; }
+  .hot::after {
+    content: ""; position: absolute; right: 5px; top: 5px; width: 9px; height: 9px;
+    border-radius: 50%; background: rgba(255,210,130,.9);
+    box-shadow: 0 0 0 0 rgba(255,210,130,.55); animation: pulse 2.2s infinite;
+  }
+  .hot.done::after { display: none; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255,210,130,.5);} 70% { box-shadow: 0 0 0 9px rgba(255,210,130,0);} 100% { box-shadow: 0 0 0 0 rgba(255,210,130,0);} }
+  #toast {
+    position: absolute; left: 50%; bottom: 14px; transform: translate(-50%, 16px);
+    background: rgba(5,22,24,.94); border: 1px solid #3f8a7d; color: var(--ink);
+    font-size: 16px; padding: 10px 18px; border-radius: 12px; z-index: 6;
+    opacity: 0; pointer-events: none; transition: all .25s; max-width: 86%; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  /* ---------- inventory ---------- */
+  #invbar {
+    flex: 0 0 92px; display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+    background: linear-gradient(180deg, #0d2b2e, #081d20); border-top: 2px solid #2b5a58; z-index: 5;
+  }
+  #invbar .invlabel { font-size: 11px; letter-spacing: 2px; color: var(--dim); text-transform: uppercase; writing-mode: vertical-rl; transform: rotate(180deg); }
+  .slot {
+    width: 118px; height: 70px; border: 2px dashed #2f5f5a; border-radius: 12px;
+    background: rgba(255,255,255,.03); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 1px; color: #517a73; font-size: 12px;
+  }
+  .slot.filled { border-style: solid; border-color: #4d968a; background: #123a3d; color: var(--ink); cursor: pointer; }
+  .slot.filled:hover { border-color: var(--accent); }
+  .slot.selected { border-color: var(--accent); background: #2a3d2c; box-shadow: 0 0 0 2px rgba(255,180,84,.45), 0 0 18px rgba(255,180,84,.25); }
+  .slot .ico { font-size: 30px; line-height: 1.1; }
+  .slot .nm { font-size: 12.5px; font-weight: 700; }
+  #invhint { flex: 1; color: var(--dim); font-size: 13.5px; line-height: 1.45; }
+  #locks { display: flex; gap: 8px; align-items: center; }
+  .lockpip { text-align: center; font-size: 11px; color: var(--dim); }
+  .lockpip .dot { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #8a4a3a; background: #331d18;
+    display: flex; align-items: center; justify-content: center; font-size: 16px; margin: 0 auto 2px; }
+  .lockpip.open .dot { border-color: var(--green); background: #173d26; }
+  .lockpip.open { color: var(--green); }
+  /* ---------- zoom panels ---------- */
+  #overlay {
+    position: absolute; inset: 0; background: rgba(3,12,14,.72); z-index: 10;
+    display: none; align-items: center; justify-content: center; backdrop-filter: blur(2px);
+  }
+  #overlay.show { display: flex; }
+  .panel {
+    width: 520px; max-width: 92%; background: linear-gradient(180deg, #174045, #0d2b2e);
+    border: 2px solid #3f8a7d; border-radius: 18px; padding: 22px 24px 20px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.6); text-align: center; position: relative;
+  }
+  .panel h2 { font-size: 23px; margin-bottom: 4px; }
+  .panel p { color: var(--dim); font-size: 15px; line-height: 1.5; margin-bottom: 14px; }
+  .panel .close {
+    position: absolute; right: 12px; top: 10px; width: 34px; height: 34px; border-radius: 50%;
+    border: 1px solid #35706a; background: var(--panel2); color: var(--ink); font-size: 17px; cursor: pointer;
+  }
+  .panel .close:hover { border-color: var(--red); color: var(--red); }
+  .bigbtn {
+    background: linear-gradient(180deg, #ffb454, #f08c2e); color: #2a1602; border: none;
+    font-size: 16px; font-weight: 800; padding: 11px 22px; border-radius: 11px; cursor: pointer; margin: 4px;
+  }
+  .bigbtn:hover { filter: brightness(1.08); }
+  .bigbtn.ghost { background: var(--panel2); color: var(--ink); border: 1px solid #35706a; }
+  .bigbtn:disabled { opacity: .45; cursor: default; filter: none; }
+  /* keypad */
+  #kpDisplay {
+    font-family: "Consolas", monospace; font-size: 40px; letter-spacing: 14px; text-indent: 14px;
+    background: #04140f; color: #6dff9e; border: 2px inset #2f5f4a; border-radius: 10px;
+    padding: 8px 0 10px; margin: 0 auto 14px; width: 300px; text-shadow: 0 0 12px rgba(80,255,150,.7);
+  }
+  #kpDisplay.err { color: #ff8a70; text-shadow: 0 0 12px rgba(255,90,60,.8); animation: shake .35s; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-7px)} 75%{transform:translateX(7px)} }
+  #kpGrid { display: grid; grid-template-columns: repeat(3, 84px); gap: 9px; justify-content: center; }
+  .kp {
+    font-size: 24px; font-weight: 800; padding: 13px 0; border-radius: 11px; cursor: pointer;
+    background: linear-gradient(180deg, #2a5a5e, #173d40); color: var(--ink); border: 1px solid #47827a;
+  }
+  .kp:hover { border-color: var(--accent); background: #2f666b; }
+  .kp:active { transform: translateY(1px); }
+  /* dial */
+  #dialWrap { display: flex; align-items: center; justify-content: center; gap: 20px; margin: 6px 0 10px; }
+  #dialSvg { width: 230px; height: 230px; }
+  #dialRead { font-family: "Consolas", monospace; font-size: 44px; font-weight: 800; color: #6dff9e;
+    background: #04140f; border: 2px inset #2f5f4a; border-radius: 10px; padding: 4px 16px; min-width: 150px; }
+  #dialRead small { font-size: 18px; color: var(--dim); }
+  input[type=range] { width: 340px; accent-color: var(--accent); height: 28px; cursor: pointer; }
+  .dialbtns button { width: 52px; height: 44px; font-size: 20px; }
+  /* poster */
+  #posterArt { width: 400px; max-width: 100%; border-radius: 10px; border: 3px solid #8a6a3a; display: block; margin: 0 auto 12px; }
+  .uvcode { font-family: "Consolas", monospace; font-size: 30px; letter-spacing: 10px; color: var(--violet);
+    text-shadow: 0 0 16px rgba(180,110,255,.95); font-weight: 800; }
+  /* win */
+  #winPanel .stars { font-size: 42px; letter-spacing: 8px; color: var(--accent); text-shadow: 0 0 22px rgba(255,180,84,.6); }
+  #winPanel .stat { font-size: 17px; color: var(--ink); margin: 6px 0; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="topbar">
+    <div class="leaf">🌿</div>
+    <div id="title"><b>Last Shift in the Mars Greenhouse</b><span>Olympus Base · Sol 4217 · Escape Room</span></div>
+    <div id="objective">🎯 The airlock is sealed. Find a way out before the dust storm hits.</div>
+    <div id="timer">00:00</div>
+    <button class="tbtn" id="hintBtn" title="Hint (H)">💡 Hint</button>
+    <button class="tbtn" id="soundBtn" title="Sound on/off">🔊</button>
+    <button class="tbtn" id="resetBtn" title="Restart">↺ Reset</button>
+  </div>
+
+  <div id="sceneWrap">
+    <!-- ======================= THE ONE ROOM ======================= -->
+    <svg id="scene" viewBox="0 0 1280 650" preserveAspectRatio="xMidYMid slice" aria-label="Mars greenhouse escape room">
+      <defs>
+        <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#1d4a4a"/><stop offset=".7" stop-color="#143638"/><stop offset="1" stop-color="#0e2a2c"/>
+        </linearGradient>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#f2a56b"/><stop offset=".55" stop-color="#e07a4a"/><stop offset="1" stop-color="#b34a2e"/>
+        </linearGradient>
+        <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#27514c"/><stop offset="1" stop-color="#10282a"/>
+        </linearGradient>
+        <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#4d7d80"/><stop offset="1" stop-color="#2a4f52"/>
+        </linearGradient>
+        <linearGradient id="doorGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#5d8a8c"/><stop offset=".5" stop-color="#7fa8a6"/><stop offset="1" stop-color="#466e70"/>
+        </linearGradient>
+        <radialGradient id="lampGlow" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#ffd9a0" stop-opacity=".85"/><stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="growGlow" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#ff9de2" stop-opacity=".55"/><stop offset="1" stop-color="#ff9de2" stop-opacity="0"/>
+        </radialGradient>
+        <g id="leafy">
+          <path d="M0,0 C-26,-34 -30,-62 -14,-88 C-2,-64 2,-34 0,0" fill="#2e9e5b"/>
+          <path d="M0,0 C24,-30 34,-56 24,-86 C8,-62 2,-32 0,0" fill="#37b96a"/>
+          <path d="M0,0 C-6,-40 0,-74 12,-98 C20,-66 12,-30 0,0" fill="#57d684"/>
+          <path d="M0,0 C-34,-16 -52,-38 -54,-62 C-28,-52 -8,-28 0,0" fill="#24804a"/>
+          <path d="M0,0 C34,-14 54,-34 58,-58 C30,-50 8,-26 0,0" fill="#2e9e5b"/>
+        </g>
+        <g id="tomato">
+          <use href="#leafy"/>
+          <circle cx="-24" cy="-44" r="9" fill="#e84a35"/><circle cx="20" cy="-58" r="10" fill="#f05a3a"/>
+          <circle cx="2" cy="-30" r="8" fill="#d63e2a"/><circle cx="-14" cy="-70" r="7" fill="#f2784a"/>
+          <circle cx="-27" cy="-48" r="3" fill="#ffb59d"/><circle cx="16" cy="-62" r="3" fill="#ffb59d"/>
+        </g>
+        <g id="pot">
+          <path d="M-30,0 L30,0 L23,40 L-23,40 Z" fill="#b45a38"/>
+          <rect x="-34" y="-9" width="68" height="12" rx="3" fill="#cf6f45"/>
+        </g>
+      </defs>
+
+      <!-- wall + floor -->
+      <rect x="0" y="0" width="1280" height="470" fill="url(#wall)"/>
+      <polygon points="0,470 1280,470 1280,650 0,650" fill="url(#floor)"/>
+      <g stroke="#0b2224" stroke-width="2" opacity=".55">
+        <line x1="0" y1="470" x2="1280" y2="470"/>
+        <line x1="120" y1="650" x2="300" y2="470"/><line x1="420" y1="650" x2="520" y2="470"/>
+        <line x1="760" y1="650" x2="760" y2="470"/><line x1="1080" y1="650" x2="990" y2="470"/>
+        <line x1="0" y1="545" x2="1280" y2="545"/><line x1="0" y1="605" x2="1280" y2="605"/>
+      </g>
+      <g stroke="#2b5a58" stroke-width="2" opacity=".5">
+        <line x1="210" y1="0" x2="210" y2="470"/><line x1="640" y1="0" x2="640" y2="470"/><line x1="1010" y1="0" x2="1010" y2="470"/>
+        <line x1="0" y1="120" x2="1280" y2="120"/>
+      </g>
+
+      <!-- ===== big window: Mars outside ===== -->
+      <g>
+        <path d="M330,440 L330,150 Q330,40 470,40 Q610,40 610,150 L610,440 Z" fill="url(#sky)"/>
+        <circle cx="545" cy="130" r="30" fill="#ffe9c4"/>
+        <circle cx="545" cy="130" r="52" fill="#ffd9a0" opacity=".35"/>
+        <path d="M330,330 Q420,275 500,318 Q560,350 610,325 L610,440 L330,440 Z" fill="#9c3f26"/>
+        <path d="M330,385 Q450,335 610,382 L610,440 L330,440 Z" fill="#7e3018"/>
+        <polygon points="368,392 402,352 436,392" fill="#6d2a16"/>
+        <polygon points="520,402 548,368 578,402" fill="#6d2a16"/>
+        <g><!-- little rover -->
+          <rect x="438" y="368" width="52" height="20" rx="4" fill="#3a3f45"/>
+          <rect x="452" y="352" width="24" height="16" rx="3" fill="#565d66"/>
+          <line x1="464" y1="352" x2="464" y2="330" stroke="#3a3f45" stroke-width="4"/>
+          <circle cx="464" cy="326" r="6" fill="#22262b"/>
+          <circle cx="446" cy="394" r="10" fill="#22262b"/><circle cx="482" cy="394" r="10" fill="#22262b"/>
+          <circle cx="446" cy="394" r="4" fill="#8b939e"/><circle cx="482" cy="394" r="4" fill="#8b939e"/>
+        </g>
+        <path d="M330,440 L330,150 Q330,40 470,40 Q610,40 610,150 L610,440" fill="none" stroke="#7fa8a6" stroke-width="14"/>
+        <line x1="470" y1="42" x2="470" y2="440" stroke="#5d8a8c" stroke-width="8"/>
+        <line x1="330" y1="250" x2="610" y2="250" stroke="#5d8a8c" stroke-width="8"/>
+        <path d="M352,150 Q400,70 480,58" fill="none" stroke="#ffffff" stroke-width="10" opacity=".16" stroke-linecap="round"/>
+      </g>
+
+      <!-- grow lights -->
+      <g>
+        <line x1="90" y1="0" x2="90" y2="52" stroke="#0b2224" stroke-width="5"/>
+        <rect x="28" y="52" width="124" height="14" rx="6" fill="#333"/>
+        <rect x="34" y="62" width="112" height="5" rx="2" fill="#ff9de2"/>
+        <ellipse cx="90" cy="150" rx="110" ry="95" fill="url(#growGlow)"/>
+        <line x1="720" y1="0" x2="720" y2="52" stroke="#0b2224" stroke-width="5"/>
+        <rect x="658" y="52" width="124" height="14" rx="6" fill="#333"/>
+        <rect x="664" y="62" width="112" height="5" rx="2" fill="#ff9de2"/>
+        <ellipse cx="720" cy="150" rx="110" ry="95" fill="url(#growGlow)"/>
+      </g>
+
+      <!-- left plant shelves -->
+      <g>
+        <rect x="18" y="238" width="196" height="12" rx="3" fill="#5a4230"/>
+        <rect x="18" y="372" width="196" height="12" rx="3" fill="#5a4230"/>
+        <g transform="translate(66,232) scale(.82)"><use href="#tomato"/><use href="#pot"/></g>
+        <g transform="translate(152,232) scale(.75)"><use href="#leafy"/><use href="#pot"/></g>
+        <g transform="translate(60,366) scale(.78)"><use href="#leafy"/><use href="#pot"/></g>
+        <g transform="translate(150,366) scale(.85)"><use href="#tomato"/><use href="#pot"/></g>
+        <rect x="96" y="330" width="34" height="42" rx="4" fill="#c9d6d2"/>
+        <text x="113" y="357" text-anchor="middle" font-size="15" font-weight="bold" fill="#2a4f52">H₂O</text>
+      </g>
+
+      <!-- tool cabinet (lock 1) -->
+      <g id="cabinetArt">
+        <rect x="232" y="300" width="104" height="170" rx="8" fill="url(#metal)" stroke="#173d40" stroke-width="3"/>
+        <rect x="232" y="300" width="104" height="34" rx="8" fill="#f08c2e"/>
+        <text x="284" y="324" text-anchor="middle" font-size="19" font-weight="800" fill="#2a1602" letter-spacing="2">TOOLS</text>
+        <g id="cabinetClosed">
+          <line x1="284" y1="334" x2="284" y2="470" stroke="#173d40" stroke-width="3"/>
+          <rect x="248" y="356" width="72" height="58" rx="6" fill="#22484b" opacity=".65"/>
+          <g transform="translate(284,392)">
+            <path d="M-13,2 v-10 a13,13 0 0 1 26,0 v10" fill="none" stroke="#ffd27d" stroke-width="7"/>
+            <rect x="-19" y="0" width="38" height="32" rx="6" fill="#ffb454" stroke="#a8641c" stroke-width="2"/>
+            <circle cx="0" cy="13" r="5" fill="#5a3405"/><rect x="-2.5" y="13" width="5" height="10" fill="#5a3405"/>
+          </g>
+        </g>
+        <g id="cabinetOpen" class="hidden">
+          <rect x="242" y="342" width="84" height="118" rx="5" fill="#0a2022"/>
+          <line x1="242" y1="400" x2="326" y2="400" stroke="#3f8a7d" stroke-width="4"/>
+          <text x="284" y="386" text-anchor="middle" font-size="30">🔦</text>
+          <text x="284" y="440" text-anchor="middle" font-size="24">🔧 🪛</text>
+          <polygon points="336,334 368,356 368,486 336,470" fill="#3d6b6e" stroke="#173d40" stroke-width="3"/>
+        </g>
+      </g>
+
+      <!-- star-chart poster (clue in plain sight) -->
+      <g id="posterArt">
+        <rect x="648" y="96" width="142" height="186" rx="4" fill="#101d3d" stroke="#8a6a3a" stroke-width="6"/>
+        <g fill="#ffe9b0">
+          <circle cx="678" cy="140" r="3"/><circle cx="712" cy="122" r="2.4"/><circle cx="748" cy="148" r="3.4"/>
+          <circle cx="700" cy="178" r="2.4"/><circle cx="738" cy="196" r="2.8"/><circle cx="672" cy="212" r="2.2"/>
+          <circle cx="762" cy="118" r="2"/><circle cx="720" cy="228" r="2.4"/>
+        </g>
+        <polyline points="678,140 712,122 748,148 738,196 700,178 678,140" fill="none" stroke="#7fb2ff" stroke-width="1.6" opacity=".8"/>
+        <circle cx="748" cy="148" r="12" fill="none" stroke="#ff9d7d" stroke-width="2"/>
+        <text x="719" y="262" text-anchor="middle" font-size="14.5" font-weight="800" fill="#cfe2ff" letter-spacing="1">OLYMPUS MONS</text>
+        <text id="posterUV" x="719" y="170" text-anchor="middle" font-size="34" font-weight="800"
+              font-family="Consolas,monospace" letter-spacing="6" fill="#c792ff" opacity="0"
+              style="text-shadow:0 0 12px #a05cff">4217</text>
+      </g>
+
+      <!-- stopped wall clock + sol counter -->
+      <g>
+        <circle cx="852" cy="140" r="42" fill="#e8f2ee" stroke="#5d8a8c" stroke-width="7"/>
+        <g stroke="#2a4f52" stroke-width="3">
+          <line x1="852" y1="106" x2="852" y2="114"/><line x1="852" y1="166" x2="852" y2="174"/>
+          <line x1="818" y1="140" x2="826" y2="140"/><line x1="878" y1="140" x2="886" y2="140"/>
+        </g>
+        <line x1="852" y1="140" x2="834" y2="120" stroke="#223" stroke-width="6" stroke-linecap="round"/>
+        <line x1="852" y1="140" x2="884" y2="152" stroke="#223" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="852" cy="140" r="5" fill="#e84a35"/>
+        <rect x="800" y="196" width="104" height="34" rx="6" fill="#04140f" stroke="#2f5f4a" stroke-width="2"/>
+        <text x="852" y="220" text-anchor="middle" font-family="Consolas,monospace" font-size="19" font-weight="bold" fill="#6dff9e">SOL 4217</text>
+      </g>
+
+      <!-- right plant shelf + O2 tanks -->
+      <g>
+        <rect x="646" y="372" width="180" height="12" rx="3" fill="#5a4230"/>
+        <g transform="translate(700,366) scale(.8)"><use href="#tomato"/><use href="#pot"/></g>
+        <g transform="translate(786,366) scale(.72)"><use href="#leafy"/><use href="#pot"/></g>
+        <g>
+          <rect x="838" y="330" width="34" height="140" rx="16" fill="#3f9e8f" stroke="#1d5a50" stroke-width="3"/>
+          <rect x="880" y="330" width="34" height="140" rx="16" fill="#57b8a6" stroke="#1d5a50" stroke-width="3"/>
+          <rect x="848" y="312" width="14" height="20" fill="#8b939e"/><rect x="890" y="312" width="14" height="20" fill="#8b939e"/>
+          <text x="855" y="410" text-anchor="middle" font-size="17" font-weight="800" fill="#eafff6">O₂</text>
+          <text x="897" y="410" text-anchor="middle" font-size="17" font-weight="800" fill="#eafff6">O₂</text>
+        </g>
+      </g>
+
+      <!-- keypad safe (lock 2) -->
+      <g id="safeArt">
+        <rect x="646" y="428" width="118" height="104" rx="10" fill="#33414a" stroke="#141d22" stroke-width="4"/>
+        <rect x="660" y="442" width="90" height="76" rx="7" fill="#42545f" stroke="#1d2a31" stroke-width="3"/>
+        <g id="safeClosed">
+          <rect x="688" y="450" width="62" height="20" rx="4" fill="#04140f"/>
+          <text x="719" y="466" text-anchor="middle" font-family="Consolas,monospace" font-size="15" fill="#6dff9e">• • • •</text>
+          <g fill="#c9d6d2">
+            <circle cx="700" cy="486" r="6"/><circle cx="719" cy="486" r="6"/><circle cx="738" cy="486" r="6"/>
+            <circle cx="700" cy="504" r="6"/><circle cx="719" cy="504" r="6"/><circle cx="738" cy="504" r="6"/>
+          </g>
+          <circle cx="672" cy="488" r="9" fill="none" stroke="#ffd27d" stroke-width="4"/>
+        </g>
+        <g id="safeOpen" class="hidden">
+          <rect x="660" y="442" width="90" height="76" rx="7" fill="#0a1418"/>
+          <text x="705" y="494" text-anchor="middle" font-size="34">⚡</text>
+          <polygon points="750,442 780,458 780,532 750,518" fill="#2c3a42" stroke="#141d22" stroke-width="3"/>
+        </g>
+        <text x="705" y="424" text-anchor="middle" font-size="13" font-weight="800" fill="#9fc4ba" letter-spacing="2">SEED SAFE 🔒</text>
+      </g>
+
+      <!-- console with pressure dial (lock 3) -->
+      <g id="consoleArt">
+        <polygon points="792,532 792,428 946,428 966,532" fill="url(#metal)" stroke="#173d40" stroke-width="3"/>
+        <polygon points="802,470 802,438 936,438 948,470" fill="#0d2b2e"/>
+        <circle id="consoleLight" cx="826" cy="454" r="8" fill="#ff5a3a"/>
+        <rect x="846" y="444" width="88" height="22" rx="4" fill="#04140f"/>
+        <text id="consoleText" x="890" y="461" text-anchor="middle" font-family="Consolas,monospace" font-size="15" fill="#ff8a70">NO POWER</text>
+        <g transform="translate(852,502)">
+          <circle r="27" fill="#e8f2ee" stroke="#5d8a8c" stroke-width="5"/>
+          <path d="M-19,13 A23,23 0 0 1 19,13" fill="none" stroke="#e84a35" stroke-width="4"/>
+          <line id="gaugeNeedle" x1="0" y1="0" x2="-16" y2="10" stroke="#223" stroke-width="4" stroke-linecap="round"/>
+          <circle r="4" fill="#223"/>
+        </g>
+        <text x="852" y="545" text-anchor="middle" font-size="12" font-weight="800" fill="#9fc4ba">O₂ PRESSURE</text>
+        <g transform="translate(922,502)">
+          <circle r="24" fill="#22484b" stroke="#7fa8a6" stroke-width="4"/>
+          <g id="dialKnob">
+            <line x1="0" y1="0" x2="0" y2="-19" stroke="#ffb454" stroke-width="6" stroke-linecap="round"/>
+          </g>
+          <circle r="6" fill="#ffb454"/>
+        </g>
+        <rect x="876" y="468" width="94" height="22" rx="4" fill="#ffe9b0" transform="rotate(-3 923 479)"/>
+        <text x="923" y="484" text-anchor="middle" font-size="14" font-weight="800" fill="#7a4a12" transform="rotate(-3 923 479)">set O₂ → 68%</text>
+      </g>
+
+      <!-- airlock door -->
+      <g id="doorArt">
+        <rect x="996" y="120" width="222" height="412" rx="26" fill="#0d2b2e" stroke="#7fa8a6" stroke-width="6"/>
+        <g id="doorClosed">
+          <rect x="1012" y="136" width="190" height="380" rx="20" fill="url(#doorGrad)" stroke="#2a4f52" stroke-width="3"/>
+          <circle cx="1107" cy="248" r="56" fill="#20303a" stroke="#2a4f52" stroke-width="8"/>
+          <circle cx="1107" cy="248" r="44" fill="url(#sky)"/>
+          <path d="M1063,272 Q1107,248 1151,270 L1151,292 L1063,292 Z" fill="#8a3a20"/>
+          <path d="M1078,220 Q1096,206 1118,210" fill="none" stroke="#fff" stroke-width="6" opacity=".25" stroke-linecap="round"/>
+          <text x="1107" y="352" text-anchor="middle" font-size="27" font-weight="800" fill="#123638" letter-spacing="5">AIRLOCK</text>
+          <g transform="translate(1107,424)">
+            <circle r="34" fill="none" stroke="#ffb454" stroke-width="9"/>
+            <line x1="-34" y1="0" x2="34" y2="0" stroke="#ffb454" stroke-width="8"/>
+            <line x1="0" y1="-34" x2="0" y2="34" stroke="#ffb454" stroke-width="8"/>
+            <circle r="10" fill="#a8641c"/>
+          </g>
+          <circle id="doorLight" cx="1107" cy="168" r="10" fill="#ff5a3a"/>
+        </g>
+        <g id="doorOpen" class="hidden">
+          <rect x="1012" y="136" width="190" height="380" rx="20" fill="#f7c489"/>
+          <path d="M1012,430 Q1107,380 1202,428 L1202,516 L1012,516 Z" fill="#b34a2e"/>
+          <circle cx="1150" cy="210" r="26" fill="#fff3d6"/>
+          <text x="1107" y="330" text-anchor="middle" font-size="30" font-weight="800" fill="#7e3018">OPEN!</text>
+          <polygon points="1012,136 950,180 950,540 1012,516" fill="url(#doorGrad)" stroke="#2a4f52" stroke-width="3"/>
+        </g>
+      </g>
+
+      <!-- rug with the brass key under its corner -->
+      <g id="rugArt">
+        <polygon points="330,600 640,600 596,520 374,520" fill="#7a3a4d"/>
+        <polygon points="352,588 618,588 584,532 386,532" fill="none" stroke="#d98a9e" stroke-width="4"/>
+        <polygon points="420,572 550,572 530,545 440,545" fill="none" stroke="#e8b4c2" stroke-width="3"/>
+        <g id="rugCorner">
+          <polygon points="640,600 596,520 560,600" fill="#93506a"/>
+          <text id="rugKey" x="606" y="586" font-size="30" transform="rotate(24 606 586)">🗝️</text>
+        </g>
+      </g>
+
+      <!-- foreground plants -->
+      <g transform="translate(120,600) scale(1.15)"><use href="#tomato"/><use href="#pot"/></g>
+      <g transform="translate(1150,606) scale(1.05)"><use href="#leafy"/><use href="#pot"/></g>
+      <ellipse cx="470" cy="90" rx="240" ry="80" fill="url(#lampGlow)" opacity=".35"/>
+    </svg>
+
+    <!-- hotspots (percentages of the scene) -->
+    <button class="hot" id="hotRug"     style="left:25.5%;top:79%;width:25%;height:14%"><span class="tag">Woven rug</span></button>
+    <button class="hot" id="hotCabinet" style="left:17.6%;top:45%;width:8.6%;height:27%"><span class="tag">Tool cabinet 🔒</span></button>
+    <button class="hot" id="hotPoster"  style="left:50%;top:13.5%;width:12%;height:30%"><span class="tag">Star-chart poster</span></button>
+    <button class="hot" id="hotClock"   style="left:62.5%;top:13%;width:8.5%;height:24%"><span class="tag">Clock &amp; sol counter</span></button>
+    <button class="hot" id="hotSafe"    style="left:50%;top:64%;width:9.6%;height:18%"><span class="tag">Seed safe · keypad 🔒</span></button>
+    <button class="hot" id="hotConsole" style="left:61.5%;top:64%;width:14%;height:19%"><span class="tag">O₂ console · dial 🔒</span></button>
+    <button class="hot" id="hotDoor"    style="left:77.5%;top:17%;width:18%;height:66%"><span class="tag">Airlock door</span></button>
+    <button class="hot" id="hotPlants"  style="left:1%;top:20%;width:16%;height:42%"><span class="tag">Tomato shelves</span></button>
+    <div id="toast"></div>
+  </div>
+
+  <div id="invbar">
+    <div class="invlabel">Inventory</div>
+    <div class="slot" id="slot0"><div class="ico">·</div><div class="nm">empty</div></div>
+    <div class="slot" id="slot1"><div class="ico">·</div><div class="nm">empty</div></div>
+    <div class="slot" id="slot2"><div class="ico">·</div><div class="nm">empty</div></div>
+    <div id="invhint">Click things in the room to look closer. Pick up items, select one here, then click where to use it. Three locks stand between you and the airlock.</div>
+    <div id="locks">
+      <div class="lockpip" id="pip1"><div class="dot">🔒</div>cabinet</div>
+      <div class="lockpip" id="pip2"><div class="dot">🔒</div>safe</div>
+      <div class="lockpip" id="pip3"><div class="dot">🔒</div>airlock</div>
+    </div>
+  </div>
+
+  <!-- zoom panel overlay -->
+  <div id="overlay"><div class="panel" id="panelBox"></div></div>
+</div>
+<script>
+"use strict";
+/* Last Shift in the Mars Greenhouse — a one-room escape game.
+   Chain: brass key (under rug) -> tool cabinet -> UV torch ->
+   UV reveals code 4217 on the poster (the sol counter in plain sight) ->
+   keypad safe -> fuse -> console power -> dial O2 to 68% -> airlock opens. */
+const $ = id => document.getElementById(id);
+const CODE = "4217", DIAL_TARGET = 68;
+
+let S;
+function freshState() {
+  return {
+    hasKey: false, cabinetOpen: false, hasUV: false, uvSeen: false,
+    safeOpen: false, hasFuse: false, fuseIn: false, dial: 20,
+    escaped: false, hints: 0, startedAt: Date.now(), elapsed: 0,
+    inventory: [], selected: null,
+  };
+}
+S = freshState();
+
+/* ---------- tiny synth ---------- */
+let audioCtx = null, soundOn = true;
+function beep(freq, dur, type, gain, when) {
+  if (!soundOn) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = audioCtx.currentTime + (when || 0);
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain || 0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + dur);
+  } catch (e) { /* audio is decoration */ }
+}
+const sndClick = () => beep(660, .07, "triangle", .08);
+const sndPickup = () => { beep(880, .12, "sine", .12); beep(1320, .16, "sine", .10, .09); };
+const sndUnlock = () => { beep(520, .12, "square", .07); beep(780, .14, "square", .07, .1); beep(1040, .22, "sine", .12, .2); };
+const sndError = () => beep(160, .25, "sawtooth", .09);
+const sndWin = () => [523, 659, 784, 1047, 1319].forEach((f, i) => beep(f, .34, "sine", .13, i * .13));
+
+/* ---------- ui helpers ---------- */
+let toastTimer = null;
+function toast(msg, ms) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), ms || 3400);
+}
+function objective(msg) { $("objective").textContent = "🎯 " + msg; }
+function fmtTime(sec) {
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+}
+setInterval(() => {
+  if (!S.escaped) S.elapsed = Math.floor((Date.now() - S.startedAt) / 1000);
+  $("timer").textContent = fmtTime(S.elapsed);
+}, 500);
+
+const ITEMS = {
+  key:  { ico: "🗝️", name: "Brass key" },
+  uv:   { ico: "🔦", name: "UV torch" },
+  fuse: { ico: "⚡", name: "Power fuse" },
+};
+function addItem(id) { if (!S.inventory.includes(id)) S.inventory.push(id); renderInv(); }
+function renderInv() {
+  for (let i = 0; i < 3; i++) {
+    const slot = $("slot" + i), id = S.inventory[i];
+    if (id) {
+      slot.className = "slot filled" + (S.selected === id ? " selected" : "");
+      slot.innerHTML = '<div class="ico">' + ITEMS[id].ico + '</div><div class="nm">' + ITEMS[id].name + "</div>";
+      slot.onclick = () => {
+        S.selected = S.selected === id ? null : id; sndClick(); renderInv();
+        if (S.selected) toast(ITEMS[id].ico + " " + ITEMS[id].name + " selected — now click where to use it.");
+      };
+    } else {
+      slot.className = "slot";
+      slot.innerHTML = '<div class="ico">·</div><div class="nm">empty</div>';
+      slot.onclick = null;
+    }
+  }
+}
+function setPip(n, open) {
+  const pip = $("pip" + n);
+  pip.classList.toggle("open", open);
+  pip.querySelector(".dot").textContent = open ? "🔓" : "🔒";
+}
+function refreshObjective() {
+  if (S.escaped) objective("You escaped the greenhouse. Shift complete! 🌅");
+  else if (S.fuseIn) objective("Console powered! Turn the O₂ dial to the value on the sticky note.");
+  else if (S.hasFuse) objective("You have the fuse. The O₂ console by the airlock needs power.");
+  else if (S.uvSeen) objective("UV light revealed a 4-digit code. Somewhere there's a keypad…");
+  else if (S.hasUV) objective("UV torch in hand. What might glow under ultraviolet light?");
+  else if (S.cabinetOpen) objective("The cabinet is open — grab what's inside.");
+  else if (S.hasKey) objective("A brass key! Which lock does it fit? The tool cabinet, maybe.");
+  else objective("The airlock is sealed. Search the room — start with anything that looks loose.");
+}
+
+/* ---------- panels ---------- */
+function openPanel(html) {
+  $("panelBox").innerHTML = '<button class="close" id="panelClose" title="Close (Esc)">✕</button>' + html;
+  $("overlay").classList.add("show");
+  $("panelClose").onclick = closePanel;
+}
+function closePanel() { $("overlay").classList.remove("show"); }
+$("overlay").addEventListener("click", e => { if (e.target === $("overlay")) closePanel(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closePanel();
+  if (e.key.toLowerCase() === "h") showHint();
+  if ($("kpGrid") && $("overlay").classList.contains("show") && /^[0-9]$/.test(e.key)) kpPress(e.key);
+  if ($("kpGrid") && e.key === "Backspace") kpPress("⌫");
+});
+
+function panelRug() {
+  if (S.hasKey) {
+    openPanel("<h2>🧶 Woven rug</h2><p>The corner is flipped up where the brass key was hiding. " +
+      "Underneath: dust, a lost tomato seed, and somebody's initials scratched into the floor plate.</p>" +
+      '<button class="bigbtn" onclick="closePanel()">Back to the room</button>');
+    return;
+  }
+  openPanel("<h2>🧶 Woven rug</h2><p>Hand-woven from cargo straps, warm underfoot. One corner curls up " +
+    "more than the rest — and something underneath glints in the grow-light.</p>" +
+    '<button class="bigbtn" id="takeKey">Lift the corner</button>');
+  $("takeKey").onclick = () => {
+    S.hasKey = true; addItem("key"); sndPickup();
+    $("rugKey").classList.add("hidden");
+    $("hotRug").classList.add("done");
+    closePanel(); refreshObjective();
+    toast("🗝️ Found a brass key under the rug! Select it below, then click a lock.");
+  };
+}
+
+function panelCabinet() {
+  if (S.cabinetOpen && S.hasUV) {
+    openPanel("<h2>🧰 Tool cabinet</h2><p>Open. Wrenches, a screwdriver, spare seals — and an empty " +
+      "hook where the UV torch hung. Nothing else useful.</p>" +
+      '<button class="bigbtn" onclick="closePanel()">Back to the room</button>');
+    return;
+  }
+  if (S.cabinetOpen) {
+    openPanel("<h2>🧰 Tool cabinet</h2><p>The brass key turns with a happy <i>clunk</i>. Inside, among the " +
+      "wrenches, hangs a chunky <b>UV torch</b> — the kind the botanists use to check leaves for mold.</p>" +
+      '<button class="bigbtn" id="takeUV">Take the UV torch 🔦</button>');
+    $("takeUV").onclick = () => {
+      S.hasUV = true; addItem("uv"); sndPickup();
+      $("hotCabinet").classList.add("done");
+      closePanel(); refreshObjective();
+      toast("🔦 UV torch acquired. Ultraviolet light reveals what eyes can't see…");
+    };
+    return;
+  }
+  if (S.hasKey) {
+    openPanel("<h2>🧰 Tool cabinet 🔒</h2><p>A fat brass padlock. Your brass key looks like exactly its type.</p>" +
+      '<button class="bigbtn" id="unlockCab">Unlock with the brass key 🗝️</button>');
+    $("unlockCab").onclick = () => {
+      S.cabinetOpen = true; S.selected = null; sndUnlock();
+      $("cabinetClosed").classList.add("hidden");
+      $("cabinetOpen").classList.remove("hidden");
+      setPip(1, true); renderInv(); refreshObjective();
+      panelCabinet();
+    };
+    return;
+  }
+  sndError();
+  openPanel("<h2>🧰 Tool cabinet 🔒</h2><p>Locked with a fat brass padlock. Through the mesh you can see " +
+    "tools — and a UV torch hanging on a hook. You need its key.</p>" +
+    '<button class="bigbtn ghost" onclick="closePanel()">Look elsewhere</button>');
+}
+
+function panelPoster() {
+  const uvReady = S.hasUV;
+  openPanel(
+    "<h2>✨ Star-chart poster</h2>" +
+    '<svg id="posterArt" viewBox="0 0 400 300">' +
+    '<rect width="400" height="300" fill="#101d3d"/>' +
+    '<g fill="#ffe9b0"><circle cx="70" cy="70" r="4"/><circle cx="150" cy="45" r="3"/><circle cx="235" cy="80" r="5"/>' +
+    '<circle cx="120" cy="140" r="3"/><circle cx="205" cy="165" r="4"/><circle cx="60" cy="195" r="3"/>' +
+    '<circle cx="300" cy="55" r="3"/><circle cx="175" cy="225" r="3"/><circle cx="320" cy="150" r="3.5"/></g>' +
+    '<polyline points="70,70 150,45 235,80 205,165 120,140 70,70" fill="none" stroke="#7fb2ff" stroke-width="2"/>' +
+    '<circle cx="235" cy="80" r="20" fill="none" stroke="#ff9d7d" stroke-width="3"/>' +
+    '<text x="200" y="272" text-anchor="middle" font-size="21" font-weight="800" fill="#cfe2ff" letter-spacing="2">OLYMPUS MONS · SURVEY CHART</text>' +
+    (S.uvSeen
+      ? '<text x="200" y="150" text-anchor="middle" font-family="Consolas,monospace" font-size="64" font-weight="800" letter-spacing="14" fill="#c792ff">4217</text>'
+      : "") +
+    "</svg>" +
+    (S.uvSeen
+      ? '<p>Under UV light, four digits blaze across the chart:</p><div class="uvcode">4 2 1 7</div>' +
+        "<p style='margin-top:10px'>The same number as the sol counter on the wall — hidden in plain sight all along.</p>"
+      : "<p>A survey chart of Olympus Mons, the tallest volcano in the solar system. " +
+        "Someone has circled the summit. The paper looks oddly blank in the middle…</p>") +
+    (uvReady && !S.uvSeen ? '<button class="bigbtn" id="shineUV">Shine the UV torch 🔦</button>' : "") +
+    '<button class="bigbtn ghost" onclick="closePanel()">Back to the room</button>'
+  );
+  if (uvReady && !S.uvSeen) {
+    $("shineUV").onclick = () => {
+      S.uvSeen = true; S.selected = null; sndUnlock(); renderInv();
+      $("posterUV").setAttribute("opacity", "1");
+      $("hotPoster").classList.add("done");
+      refreshObjective(); panelPoster();
+      toast("💜 UV reveals the code: 4217 — the sol number, hidden in plain sight!");
+    };
+  }
+}
+
+function panelClock() {
+  openPanel("<h2>🕰️ Clock &amp; sol counter</h2><p>The wall clock stopped at <b>7:42</b> — the moment the " +
+    "dust storm knocked out main power. Under it, the mission counter still glows on battery:</p>" +
+    '<div class="uvcode" style="color:#6dff9e;text-shadow:0 0 14px rgba(80,255,150,.7)">SOL 4217</div>' +
+    "<p style='margin-top:10px'>Four thousand two hundred seventeen sols on Mars. The tomatoes don't care.</p>" +
+    '<button class="bigbtn" onclick="closePanel()">Back to the room</button>');
+  sndClick();
+}
+
+let kpEntry = "";
+function panelSafe() {
+  if (S.safeOpen && S.hasFuse) {
+    openPanel("<h2>🔐 Seed safe</h2><p>Open and empty but for seed packets labelled in three languages. " +
+      "The fuse was the only electrical thing in there.</p>" +
+      '<button class="bigbtn" onclick="closePanel()">Back to the room</button>');
+    return;
+  }
+  if (S.safeOpen) {
+    openPanel("<h2>🔐 Seed safe</h2><p>The door swings open: seed packets, a desiccant sachet — and a chunky " +
+      "<b>power fuse</b>, stored here so nobody borrows it. Clever.</p>" +
+      '<button class="bigbtn" id="takeFuse">Take the power fuse ⚡</button>');
+    $("takeFuse").onclick = () => {
+      S.hasFuse = true; addItem("fuse"); sndPickup();
+      $("hotSafe").classList.add("done");
+      closePanel(); refreshObjective();
+      toast("⚡ Power fuse acquired. The dead O₂ console needs exactly this.");
+    };
+    return;
+  }
+  kpEntry = "";
+  openPanel(
+    "<h2>🔐 Seed safe · keypad</h2><p>A 4-digit keypad lock. The botanists change the code every sol, " +
+    "so they pick a number nobody forgets…</p>" +
+    '<div id="kpDisplay">_ _ _ _</div><div id="kpGrid">' +
+    ["1","2","3","4","5","6","7","8","9","⌫","0","⏎"].map(k =>
+      '<button class="kp" data-k="' + k + '">' + k + "</button>").join("") +
+    "</div><p style='margin-top:12px'>Type digits on your keyboard too. Wrong codes just buzz — no lockout.</p>"
+  );
+  document.querySelectorAll(".kp").forEach(b => b.onclick = () => kpPress(b.dataset.k));
+}
+function kpRender(err) {
+  const d = $("kpDisplay"); if (!d) return;
+  d.textContent = (kpEntry + "____").slice(0, 4).split("").join(" ");
+  d.classList.toggle("err", !!err);
+}
+function kpPress(k) {
+  if (k === "⌫") { kpEntry = kpEntry.slice(0, -1); sndClick(); kpRender(false); return; }
+  if (k === "⏎") { kpSubmit(); return; }
+  if (kpEntry.length >= 4) return;
+  kpEntry += k; beep(520 + Number(k) * 40, .08, "square", .06); kpRender(false);
+  if (kpEntry.length === 4) setTimeout(kpSubmit, 220);
+}
+function kpSubmit() {
+  if (kpEntry === CODE) {
+    S.safeOpen = true; sndUnlock(); setPip(2, true);
+    $("safeClosed").classList.add("hidden");
+    $("safeOpen").classList.remove("hidden");
+    refreshObjective(); panelSafe();
+    toast("🔓 Code accepted! The seed safe clicks open.");
+  } else {
+    sndError(); kpRender(true);
+    toast("❌ Buzz. Wrong code" + (S.uvSeen ? " — the UV digits were 4217." : ". The clue is somewhere in this room…"));
+    setTimeout(() => { kpEntry = ""; kpRender(false); }, 650);
+  }
+}
+</script>
+<script>
+"use strict";
+function dialAngle(v) { return -120 + (v / 100) * 240; }
+function renderDial() {
+  const needle = $("dialNeedle"), knob = $("dialKnobMini"), read = $("dialRead");
+  if (needle) needle.setAttribute("transform", "rotate(" + dialAngle(S.dial) + ")");
+  if (knob) knob.setAttribute("transform", "rotate(" + dialAngle(S.dial) + ")");
+  if (read) read.innerHTML = S.dial + "<small> % O₂</small>";
+  const slider = $("dialSlider"); if (slider && Number(slider.value) !== S.dial) slider.value = S.dial;
+  // scene gauge + knob follow along
+  const g = $("gaugeNeedle");
+  if (g) {
+    const a = (dialAngle(S.dial) - 90) * Math.PI / 180;
+    g.setAttribute("x2", (Math.cos(a) * 19).toFixed(1));
+    g.setAttribute("y2", (Math.sin(a) * 19).toFixed(1));
+  }
+  const dk = $("dialKnob");
+  if (dk) dk.setAttribute("transform", "rotate(" + dialAngle(S.dial) + ")");
+}
+function setDial(v) {
+  S.dial = Math.max(0, Math.min(100, Math.round(v)));
+  renderDial();
+  beep(300 + S.dial * 6, .05, "triangle", .05);
+}
+function panelConsole() {
+  if (!S.fuseIn && !S.hasFuse) {
+    sndError();
+    openPanel("<h2>🎛️ O₂ console</h2><p>Dead. The screen reads <b style='color:#ff8a70'>NO POWER</b> and the " +
+      "fuse slot beside the dial is empty. A sticky note on the panel says:</p>" +
+      '<div class="uvcode" style="color:#ffe9b0;text-shadow:none;font-size:24px">set O₂ → 68%</div>' +
+      "<p style='margin-top:10px'>No fuse, no pressure, no airlock. Where would a spare fuse be kept safe?</p>" +
+      '<button class="bigbtn ghost" onclick="closePanel()">Back to the room</button>');
+    return;
+  }
+  if (!S.fuseIn && S.hasFuse) {
+    openPanel("<h2>🎛️ O₂ console</h2><p>The empty fuse slot is exactly the shape of the fuse from the seed safe. " +
+      "The sticky note reminds you: <b>set O₂ → 68%</b>.</p>" +
+      '<button class="bigbtn" id="insertFuse">Insert the fuse ⚡</button>');
+    $("insertFuse").onclick = () => {
+      S.fuseIn = true; S.selected = null; sndUnlock(); renderInv();
+      $("consoleLight").setAttribute("fill", "#5ee08a");
+      $("consoleText").textContent = "O₂ " + S.dial + "%";
+      $("consoleText").setAttribute("fill", "#6dff9e");
+      refreshObjective(); panelConsole();
+      toast("⚡ Console hums to life! Now set the pressure dial to 68%.");
+    };
+    return;
+  }
+  openPanel(
+    "<h2>🎛️ O₂ pressure dial</h2>" +
+    "<p>The airlock equalises only at the pressure on the sticky note: <b>68%</b>. " +
+    "Drag the slider, tap − / +, or use ← → arrow keys.</p>" +
+    '<div id="dialWrap">' +
+    '<svg id="dialSvg" viewBox="-115 -115 230 230">' +
+    '<circle r="104" fill="#0d2b2e" stroke="#3f8a7d" stroke-width="4"/>' +
+    '<path d="M-74,74 A104,104 0 0 1 74,74" fill="none" stroke="#22484b" stroke-width="16"/>' +
+    '<g id="dialTicks"></g>' +
+    '<g id="dialNeedle"><polygon points="-7,14 0,-84 7,14" fill="#ffb454"/></g>' +
+    '<circle r="15" fill="#ffb454" stroke="#a8641c" stroke-width="3"/>' +
+    '<text y="58" text-anchor="middle" font-size="17" font-weight="800" fill="#9fc4ba">O₂ PRESSURE</text>' +
+    "</svg>" +
+    '<div><div id="dialRead">20<small> % O₂</small></div>' +
+    '<div class="dialbtns" style="margin-top:12px">' +
+    '<button class="tbtn" id="dialMinus">−</button> <button class="tbtn" id="dialPlus">+</button></div></div>' +
+    "</div>" +
+    '<input type="range" id="dialSlider" min="0" max="100" step="1" value="' + S.dial + '">' +
+    '<div style="margin-top:8px"><button class="bigbtn" id="dialGo">Equalise pressure &amp; cycle the airlock 🚪</button></div>'
+  );
+  // tick marks every 10%
+  const ticks = $("dialTicks"); let th = "";
+  for (let v = 0; v <= 100; v += 10) {
+    const a = (dialAngle(v) - 90) * Math.PI / 180;
+    const hot = v === 70;
+    th += '<line x1="' + (Math.cos(a) * 84).toFixed(1) + '" y1="' + (Math.sin(a) * 84).toFixed(1) +
+          '" x2="' + (Math.cos(a) * 97).toFixed(1) + '" y2="' + (Math.sin(a) * 97).toFixed(1) +
+          '" stroke="' + (hot ? "#5ee08a" : "#7fa8a6") + '" stroke-width="' + (hot ? 5 : 3) + '"/>' +
+          '<text x="' + (Math.cos(a) * 68).toFixed(1) + '" y="' + (Math.sin(a) * 68 + 5).toFixed(1) +
+          '" text-anchor="middle" font-size="14" font-weight="bold" fill="' + (hot ? "#5ee08a" : "#9fc4ba") + '">' + v + "</text>";
+  }
+  ticks.innerHTML = th;
+  renderDial();
+  $("dialSlider").addEventListener("input", e => setDial(Number(e.target.value)));
+  $("dialMinus").onclick = () => setDial(S.dial - 1);
+  $("dialPlus").onclick = () => setDial(S.dial + 1);
+  $("dialGo").onclick = tryAirlock;
+}
+document.addEventListener("keydown", e => {
+  if (!$("dialSlider") || !$("overlay").classList.contains("show")) return;
+  if (e.key === "ArrowLeft") setDial(S.dial - 1);
+  if (e.key === "ArrowRight") setDial(S.dial + 1);
+  if (e.key === "Enter") tryAirlock();
+});
+function tryAirlock() {
+  $("consoleText").textContent = "O₂ " + S.dial + "%";
+  if (S.dial === DIAL_TARGET) {
+    S.escaped = true; sndWin(); setPip(3, true);
+    $("doorClosed").classList.add("hidden");
+    $("doorOpen").classList.remove("hidden");
+    $("hotDoor").classList.add("done");
+    $("hotConsole").classList.add("done");
+    refreshObjective(); panelWin();
+  } else {
+    sndError();
+    const dir = S.dial < DIAL_TARGET ? "too low — the seal strains and holds" : "too high — the relief valve vents with a hiss";
+    toast("🚪 Pressure " + S.dial + "% is " + dir + ". The note says 68%.");
+  }
+}
+function panelWin() {
+  const stars = S.hints === 0 ? "★★★" : S.hints <= 2 ? "★★☆" : "★☆☆";
+  openPanel(
+    '<div id="winPanel"><h2>🌅 You escaped!</h2>' +
+    '<div class="stars">' + stars + "</div>" +
+    "<p>The airlock sighs open onto red dust and thin, cold sunlight. Behind you the tomatoes " +
+    "stand in their pink light, unbothered. The rover blinks its camera in greeting. " +
+    "Last shift: complete.</p>" +
+    '<div class="stat">⏱️ Escape time: <b>' + fmtTime(S.elapsed) + "</b> &nbsp;·&nbsp; 💡 Hints used: <b>" + S.hints + "</b></div>" +
+    '<div class="stat">🔓 Cabinet → UV code 4217 → keypad safe → fuse → dial at 68% → airlock</div>' +
+    '<button class="bigbtn" id="playAgain">Play again ↺</button></div>'
+  );
+  $("playAgain").onclick = () => { resetGame(); };
+}
+function panelDoor() {
+  if (S.escaped) { panelWin(); return; }
+  sndError();
+  openPanel("<h2>🚪 Airlock door</h2><p>Sealed tight. The wheel spins freely — it only bites once the " +
+    "greenhouse pressure matches the habitat side. The status lamp glows " +
+    (S.fuseIn ? "<b style='color:#5ee08a'>green</b>: the console has power, now set the dial." :
+      "<b style='color:#ff8a70'>red</b>: no pressure control until the O₂ console has power.") +
+    "</p><p>Through the porthole: red desert, your rover, and a dust wall on the horizon.</p>" +
+    '<button class="bigbtn ghost" onclick="closePanel()">Back to the room</button>');
+}
+function panelPlants() {
+  sndClick();
+  openPanel("<h2>🍅 Tomato shelves</h2><p>Forty-one tomato plants, each with a name tag. <i>Solanum</i> " +
+    "‘Perseverance’ is winning. The grow-lights hum pink; somewhere a drip line ticks. " +
+    "Nothing here opens doors — but the crew would riot if you left these unwatered. (You watered them. Probably.)</p>" +
+    '<button class="bigbtn ghost" onclick="closePanel()">Back to the room</button>');
+}
+
+/* ---------- hints ---------- */
+function showHint() {
+  S.hints++;
+  let msg;
+  if (S.escaped) msg = "You're already out. Enjoy the view. 🌅";
+  else if (S.fuseIn) msg = "💡 The sticky note on the console says set O₂ → 68%. Dial it exactly, then cycle the airlock.";
+  else if (S.hasFuse) msg = "💡 The fuse fits the O₂ console next to the airlock. Click the console.";
+  else if (S.safeOpen) msg = "💡 Take the fuse out of the open seed safe.";
+  else if (S.uvSeen) msg = "💡 Code 4217. The seed safe (under the plant shelf) has the keypad.";
+  else if (S.hasUV) msg = "💡 Shine the UV torch on the star-chart poster. Something is written there in invisible ink.";
+  else if (S.cabinetOpen) msg = "💡 Take the UV torch from the open tool cabinet.";
+  else if (S.hasKey) msg = "💡 The brass key fits the tool cabinet's padlock, left of the big window.";
+  else msg = "💡 Search low: something glints under the curled corner of the rug.";
+  toast(msg, 5200); sndClick();
+}
+
+/* ---------- wiring ---------- */
+$("hotRug").onclick = () => { sndClick(); panelRug(); };
+$("hotCabinet").onclick = () => { sndClick(); panelCabinet(); };
+$("hotPoster").onclick = () => { sndClick(); panelPoster(); };
+$("hotClock").onclick = panelClock;
+$("hotSafe").onclick = () => { sndClick(); panelSafe(); };
+$("hotConsole").onclick = () => { sndClick(); panelConsole(); };
+$("hotDoor").onclick = panelDoor;
+$("hotPlants").onclick = panelPlants;
+$("hintBtn").onclick = showHint;
+$("soundBtn").onclick = () => {
+  soundOn = !soundOn;
+  $("soundBtn").textContent = soundOn ? "🔊" : "🔇";
+  if (soundOn) sndClick();
+};
+function resetGame() {
+  S = freshState();
+  ["cabinetOpen", "safeOpen", "doorOpen"].forEach(id => $(id).classList.add("hidden"));
+  ["cabinetClosed", "safeClosed", "doorClosed", "rugKey"].forEach(id => $(id).classList.remove("hidden"));
+  $("posterUV").setAttribute("opacity", "0");
+  $("consoleLight").setAttribute("fill", "#ff5a3a");
+  $("consoleText").textContent = "NO POWER";
+  $("consoleText").setAttribute("fill", "#ff8a70");
+  document.querySelectorAll(".hot.done").forEach(h => h.classList.remove("done"));
+  [1, 2, 3].forEach(n => setPip(n, false));
+  renderInv(); renderDial(); refreshObjective(); closePanel();
+  toast("↺ New shift. The airlock is sealed again…");
+}
+$("resetBtn").onclick = resetGame;
+renderInv(); renderDial(); refreshObjective();
+setTimeout(() => toast("🌿 Sol 4217. Main power is out and the airlock is sealed. Click around the room to search.", 4600), 350);
+</script>
+</body>
+</html>
